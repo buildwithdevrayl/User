@@ -551,7 +551,7 @@ function certificateNumber(r) {
 
 function certificateButton(r) {
   return r.status === "Approved"
-    ? `<button type="button" class="btn-primary btn-small" data-certificate="${esc(r.reservationId)}">Certificate</button>`
+    ? `<button type="button" class="btn-primary btn-small" data-certificate="${esc(r.reservationId)}">Approval Letter</button>`
     : "";
 }
 
@@ -563,44 +563,50 @@ function viewCertificate(id) {
   const approvedOn = formatDate(String(r.approvedAt || r.updatedAt || "").substring(0, 10));
   const who = [r.userType, r.organization].filter(Boolean).join(" - ");
 
+  const name = r.requesterName || (session && session.user && session.user.fullName) || "";
+  const todayStr = formatDate(new Date().toISOString().substring(0, 10));
+
   $("certificateContent").innerHTML = `
-    <div class="certificate">
-      <div class="cert-frame">
-        <div class="cert-seal"><i data-lucide="badge-check"></i></div>
-        <p class="cert-org">University Event Venue Reservation System</p>
-        <h1 class="cert-title">Certificate of Approval</h1>
-        <p class="cert-sub">Venue Reservation</p>
+    <div class="certificate approval-letter">
+      <div class="letter-head">
+        <h1>University Event Venue Reservation System</h1>
+        <p>Office of the Venue Administrator</p>
+      </div>
 
-        <p class="cert-text">This is to certify that the venue reservation requested by</p>
-        <h2 class="cert-name">${esc(r.requesterName || (session && session.user && session.user.fullName) || "")}</h2>
-        ${who ? `<p class="cert-role">${esc(who)}</p>` : ""}
+      <div class="letter-meta">
+        <p><strong>Date:</strong> ${esc(approvedOn || todayStr)}</p>
+        <p><strong>Reference No.:</strong> ${esc(r.reservationId)}</p>
+      </div>
 
-        <p class="cert-text">for the event</p>
-        <h3 class="cert-event">${esc(r.eventTitle)}</h3>
-        <p class="cert-text">has been <strong>APPROVED</strong> for the following schedule:</p>
+      <p class="letter-to"><strong>${esc(name)}</strong>${who ? `<br>${esc(who)}` : ""}</p>
 
-        <div class="cert-details">
-          <div><small>Venue</small><strong>${esc(r.venueName)}</strong></div>
-          <div><small>Date</small><strong>${esc(formatDate(r.eventDate))}</strong></div>
-          <div><small>Time</small><strong>${esc(formatTimeRange(r.startTime, r.endTime))}</strong>${duration ? `<em>${esc(duration)}</em>` : ""}</div>
-          <div><small>Participants</small><strong>${esc(r.expectedAttendees || "-")}</strong></div>
-        </div>
+      <p class="letter-subject"><strong>RE: APPROVAL OF VENUE RESERVATION - ${esc(r.eventTitle)}</strong></p>
 
-        ${r.adminRemarks ? `<p class="cert-remarks"><strong>Admin remarks:</strong> ${esc(r.adminRemarks)}</p>` : ""}
+      <p>Dear ${esc(name)},</p>
 
-        <div class="cert-footer">
-          <div class="cert-meta">
-            <p><small>Certificate No.</small><strong>${esc(certificateNumber(r))}</strong></p>
-            <p><small>Reservation ID</small><strong>${esc(r.reservationId)}</strong></p>
-            <p><small>Date approved</small><strong>${esc(approvedOn || "-")}</strong></p>
-          </div>
-          <div class="cert-sign">
-            <span class="cert-sign-name">${esc(r.approvedBy || "System Administrator")}</span>
-            <span class="cert-sign-line">Approved by - Administrator</span>
-          </div>
-        </div>
+      <p>Greetings!</p>
 
-        <p class="cert-note">Valid only for the venue, date and time stated above. Please present this certificate to the venue staff.</p>
+      <p>We are pleased to inform you that your request to reserve a venue for the event
+      <strong>${esc(r.eventTitle)}</strong> has been <strong>APPROVED</strong>. The details of your reservation are as follows:</p>
+
+      <table class="letter-table">
+        <tr><th>Venue</th><td>${esc(r.venueName)}</td></tr>
+        <tr><th>Date</th><td>${esc(formatDate(r.eventDate))}</td></tr>
+        <tr><th>Time</th><td>${esc(formatTimeRange(r.startTime, r.endTime))}${duration ? ` (${esc(duration)})` : ""}</td></tr>
+        <tr><th>Participants</th><td>${esc(r.expectedAttendees || "-")}</td></tr>
+      </table>
+
+      ${r.adminRemarks ? `<p><strong>Remarks:</strong> ${esc(r.adminRemarks)}</p>` : ""}
+
+      <p>This approval is valid only for the venue, date and time stated above. Please present this letter to the venue staff
+      on the day of your event and take good care of the facilities.</p>
+
+      <p>Thank you.</p>
+
+      <p class="letter-close">Respectfully yours,</p>
+      <div class="letter-sign">
+        <span class="letter-sign-name">${esc(r.approvedBy || "System Administrator")}</span>
+        <span class="letter-sign-title">Venue Administrator</span>
       </div>
     </div>`;
 
