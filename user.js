@@ -160,11 +160,14 @@ function showApp() {
   }
 }
 
+function isPresident() {
+  return val("regRole") === "Student Organization President";
+}
+
 function toggleRegisterFields() {
-  // The account type is typed by the user. Organization-type accounts
-  // (e.g. "Organization President") fill in an organization name;
-  // everyone else fills in a department / college.
-  const isOrganization = /president|organi[sz]ation|\borg\b/i.test(val("regRole"));
+  // Student organization presidents fill in an organization name;
+  // Deans and Program Heads fill in a department / college.
+  const isOrganization = val("regRole") === "Student Organization President";
   $("organizationField").classList.toggle("hidden", !isOrganization);
   $("regOrganization").required = isOrganization;
   $("departmentField").classList.toggle("hidden", isOrganization);
@@ -187,8 +190,9 @@ async function handleRegister(e) {
     const result = await api("userRegister", {
       firstName, lastName,
       userType: val("regRole"),
-      organization: val("regOrganization"),
-      department: val("regDepartment"),
+      // Organization only for presidents; department only for the others.
+      organization: isPresident() ? val("regOrganization") : "",
+      department: isPresident() ? "" : val("regDepartment"),
       email: val("regEmail"),
       contactNumber: val("regContact"),
       password: $("regPassword").value
@@ -246,10 +250,10 @@ function updateUserInfo() {
   const fullName = `${u.firstName} ${u.lastName}`.trim();
   const initials = fullName.split(/\s+/).map(p => p[0]).join("").slice(0, 2).toUpperCase() || "U";
 
-  ["sidebarUserName", "topbarUserName", "profileDisplayName"].forEach(id => $(id).textContent = fullName);
-  ["sidebarUserRole", "topbarUserRole", "profileDisplayRole"].forEach(id => $(id).textContent = u.userType);
+  ["topbarUserName", "profileDisplayName"].forEach(id => $(id).textContent = fullName);
+  ["topbarUserRole", "profileDisplayRole"].forEach(id => $(id).textContent = u.userType);
   const photo = pendingPhoto !== undefined ? pendingPhoto : (u.profilePhoto || "");
-  ["sidebarAvatar", "topbarAvatar", "profileAvatar"].forEach(id => setAvatar($(id), photo, initials));
+  ["topbarAvatar", "profileAvatar"].forEach(id => setAvatar($(id), photo, initials));
   $("profilePhotoRemove").classList.toggle("hidden", !photo);
   $("welcomeName").textContent = u.firstName;
 }
@@ -515,9 +519,11 @@ function renderReservations() {
   const q = val("reservationSearch").toLowerCase();
   const status = val("reservationStatusFilter");
 
+  const viewingArchive = status === "Archived";
+
   const list = reservations.filter(r =>
     (!q || `${r.eventTitle} ${r.venueName}`.toLowerCase().includes(q)) &&
-    (!status || r.status === status));
+    (viewingArchive ? r.isArchived : (!r.isArchived && (!status || r.status === status))));
 
   $("myReservationsBody").innerHTML = list.length
     ? list.map(r => {
@@ -537,10 +543,32 @@ function renderReservations() {
             <button type="button" class="btn-outline" data-view-reservation="${esc(r.reservationId)}">View</button>
             ${certificateButton(r)}
             ${canCancel ? `<button type="button" class="btn-danger" data-cancel-reservation="${esc(r.reservationId)}">Cancel</button>` : ""}
+            ${r.isArchived
+              ? `<button type="button" class="btn-outline" data-archive-reservation="${esc(r.reservationId)}" data-archive-value="false">Unarchive</button>`
+              : (canArchiveReservation(r) ? `<button type="button" class="btn-outline" data-archive-reservation="${esc(r.reservationId)}" data-archive-value="true">Archive</button>` : "")}
           </td>
         </tr>`;
       }).join("")
     : `<tr><td colspan="7" class="empty-cell">No reservations found.</td></tr>`;
+}
+
+/* ---------- archive finished reservations ---------- */
+
+// Finished = approved and already held, or rejected / cancelled.
+function canArchiveReservation(r) {
+  const todayStr = new Date().toISOString().substring(0, 10);
+  return (r.status === "Approved" && String(r.eventDate) < todayStr) ||
+    r.status === "Rejected" || r.status === "Cancelled";
+}
+
+async function archiveReservation(id, archived) {
+  try {
+    const result = await api("userArchiveReservation", { reservationId: id, archived });
+    const item = reservations.find(x => x.reservationId === id);
+    if (item) item.isArchived = archived;
+    renderReservations();
+    showToast(result.message || (archived ? "Reservation archived." : "Reservation restored."));
+  } catch (err) { /* toast shown */ }
 }
 
 /* ---------- certificate (shown after the admin approves) ---------- */
@@ -862,6 +890,10 @@ function loadProfile() {
   $("profileRole").value = u.userType || "";
   $("profileOrganization").value = u.organization || "";
   $("profileDepartment").value = u.department || "";
+  // Same rule as sign-up: organization for presidents, department for the rest.
+  const president = u.userType === "Student Organization President";
+  $("profileOrganization").closest(".form-group").classList.toggle("hidden", !president);
+  $("profileDepartment").closest(".form-group").classList.toggle("hidden", president);
   $("profileEmail").value = u.email || "";
   $("profileContact").value = u.contactNumber || "";
 }
@@ -875,8 +907,8 @@ async function handleProfile(e) {
     const result = await api("userUpdateProfile", {
       firstName, lastName,
       email: val("profileEmail"),
-      organization: val("profileOrganization"),
-      department: val("profileDepartment"),
+      organization: session.user.userType === "Student Organization President" ? val("profileOrganization") : "",
+      department: session.user.userType === "Student Organization President" ? "" : val("profileDepartment"),
       contactNumber: val("profileContact"),
       ...(pendingPhoto !== undefined ? { profilePhoto: pendingPhoto } : {})
     });
@@ -896,7 +928,7 @@ function init() {
   $("showRegister").addEventListener("click", () => showAuth("register"));
   $("showLogin").addEventListener("click", () => showAuth("login"));
   $("backToLogin").addEventListener("click", () => showAuth("login"));
-  $("regRole").addEventListener("input", toggleRegisterFields);
+  $("regRole").addEventListener("change", toggleRegisterFields);
   toggleRegisterFields();
 
   // Forms
@@ -956,6 +988,9 @@ function init() {
 
     const view = e.target.closest("[data-view-reservation]");
     if (view) return viewReservation(view.dataset.viewReservation);
+
+    const resArch = e.target.closest("[data-archive-reservation]");
+    if (resArch) return archiveReservation(resArch.dataset.archiveReservation, resArch.dataset.archiveValue === "true");
 
     const cancel = e.target.closest("[data-cancel-reservation]");
     if (cancel) return askCancel(cancel.dataset.cancelReservation);
