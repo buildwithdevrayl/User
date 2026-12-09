@@ -462,6 +462,20 @@ async function handleReservation(e) {
 
   setButtonBusy(form, true);
   try {
+    // Block double booking: check the latest bookings before submitting.
+    const cal = await api("userGetCalendar");
+    calendarEvents = cal.reservations || [];
+    const clash = calendarEvents.find(c =>
+      String(c.venueId) === String(val("reservationVenue")) &&
+      String(c.eventDate) === String(val("eventDate")) &&
+      val("startTime") < String(c.endTime) &&
+      val("endTime") > String(c.startTime));
+    if (clash) {
+      showToast(`This venue is already booked on ${formatDate(clash.eventDate)}, ${formatTimeRange(clash.startTime, clash.endTime)}. Please choose another time or venue.`, "error");
+      setButtonBusy(form, false);
+      return;
+    }
+
     const result = await api("userCreateReservation", {
       eventTitle: val("eventTitle"),
       eventType: val("eventType"),
