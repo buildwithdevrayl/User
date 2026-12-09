@@ -2497,7 +2497,7 @@ select {
 }
 
 @media print {
-  @page { size: A4 landscape; margin: 10mm; }
+  @page { size: A4 portrait; margin: 15mm; }
 
   body.printing-certificate > *:not(#certificateModal) { display: none !important; }
 
@@ -2527,6 +2527,25 @@ select {
 
   body.printing-certificate .certificate { padding: 0; }
 }
+
+/* ---- Approval letter ---- */
+.approval-letter { padding: 36px 44px; line-height: 1.6; font-size: 15px; }
+.approval-letter p { margin: 0 0 12px; }
+.letter-head { text-align: center; border-bottom: 2px solid #16784b; padding-bottom: 12px; margin-bottom: 20px; }
+.letter-head h1 { margin: 0; font-size: 20px; color: #16784b; letter-spacing: .3px; }
+.letter-head p { margin: 2px 0 0; font-size: 13px; color: #5b6a62; }
+.letter-meta { text-align: right; font-size: 14px; margin-bottom: 14px; }
+.letter-meta p { margin: 0 0 2px; }
+.letter-to { margin-bottom: 14px; }
+.letter-subject { margin: 6px 0 14px; }
+.letter-table { width: 100%; border-collapse: collapse; margin: 8px 0 16px; font-size: 14px; }
+.letter-table th, .letter-table td { border: 1px solid #c9d3cd; padding: 8px 12px; text-align: left; vertical-align: top; }
+.letter-table th { width: 32%; background: #f1f5f2; font-weight: 700; }
+.letter-close { margin-top: 22px; }
+.letter-sign { margin-top: 38px; display: inline-flex; flex-direction: column; min-width: 220px; }
+.letter-sign-name { font-weight: 700; border-top: 1px solid #1d2b24; padding-top: 6px; text-transform: uppercase; }
+.letter-sign-title { font-size: 13px; color: #5b6a62; }
+@media (max-width: 640px) { .approval-letter { padding: 22px 16px; font-size: 14px; } }
 
 /* ---- Notification actions + tabs ---- */
 .notification-toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
