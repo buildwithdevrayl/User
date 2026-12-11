@@ -1,0 +1,1233 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#16784B">
+  <title>UniVenue | User Portal</title>
+
+  <script>try{var t=localStorage.getItem("uvTheme");document.documentElement.setAttribute("data-theme",t==="dark"?"dark":"light")}catch(e){}</script>
+  <link rel="stylesheet" href="user.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <script src="https://unpkg.com/lucide@0.469.0/dist/umd/lucide.min.js"></script>
+</head>
+
+<body>
+
+  <!-- ================= AUTHENTICATION ================= -->
+
+  <section id="authScreen" class="auth-screen">
+    <div class="auth-content">
+      <div class="auth-box">
+
+        <div class="mobile-brand">
+          <div class="auth-logo"><i data-lucide="calendar-check"></i></div>
+          <h1>UniVenue</h1>
+          <p>University Event Place Reservation System</p>
+        </div>
+
+        <!-- LOGIN -->
+        <div id="loginForm">
+          <h2>Welcome Back!</h2>
+          <p class="muted">Sign in to manage your event reservations.</p>
+
+          <form id="userLoginForm">
+            <label for="loginEmail">Email Address</label>
+            <input
+              type="email"
+              id="loginEmail"
+              placeholder="Enter your registered email"
+              autocomplete="username"
+              required
+            >
+
+            <label for="loginPassword">Password</label>
+            <input
+              type="password"
+              id="loginPassword"
+              placeholder="Enter your password"
+              autocomplete="current-password"
+              required
+            >
+
+            <div class="forgot-row">
+              <button type="button" class="text-btn" id="showForgot">
+                Forgot password?
+              </button>
+            </div>
+
+            <button type="submit" class="btn-primary full-btn">
+              Sign In
+            </button>
+          </form>
+
+          <p class="auth-switch">
+            Don't have an account?
+            <button type="button" class="text-btn" id="showRegister">
+              Create Account
+            </button>
+          </p>
+
+          <p class="contact-note">
+            Need help? Contact the administrator:
+            <a data-contact-link="email"><span data-contact="email"></span></a>
+            &middot;
+            <a data-contact-link="phone"><span data-contact="phone"></span></a>
+          </p>
+        </div>
+
+        <!-- REGISTER -->
+        <div id="registerForm" class="hidden">
+          <h2>Create an Account</h2>
+          <p class="muted">Fields marked with <span class="required">*</span> are required.</p>
+
+          <form id="userRegisterForm">
+
+            <label for="regRole">Position <span class="required">*</span></label>
+            <select id="regRole" required>
+              <option value="">Select your position</option>
+              <option value="Dean">Dean</option>
+              <option value="Program Head">Program Head</option>
+              <option value="Student Organization President">President of a Student Organization</option>
+            </select>
+
+            <label for="regName">Full Name <span class="required">*</span></label>
+            <input
+              type="text"
+              id="regName"
+              placeholder="Enter your full name"
+              required
+            >
+
+            <div id="organizationField" class="hidden">
+              <label for="regOrganization">Organization Name <span class="required">*</span></label>
+              <input
+                type="text"
+                id="regOrganization"
+                placeholder="Enter organization name"
+              >
+            </div>
+
+            <div id="departmentField">
+              <label for="regDepartment">Department / College <span class="required">*</span></label>
+              <input
+                type="text"
+                id="regDepartment"
+                placeholder="Enter department or college"
+                required
+              >
+            </div>
+
+            <label for="regEmail">Email Address <span class="required">*</span></label>
+            <input
+              type="email"
+              id="regEmail"
+              placeholder="Enter your email"
+              required
+            >
+
+            <label for="regContact">Contact Number <span class="required">*</span></label>
+            <input
+              type="tel"
+              id="regContact"
+              placeholder="Enter contact number"
+              required
+            >
+
+            <label for="regPassword">Password <span class="required">*</span></label>
+            <input
+              type="password"
+              id="regPassword"
+              placeholder="Create a password"
+              minlength="8"
+              autocomplete="new-password"
+              required
+            >
+
+            <label for="regConfirmPassword">Confirm Password <span class="required">*</span></label>
+            <input
+              type="password"
+              id="regConfirmPassword"
+              placeholder="Confirm your password"
+              minlength="8"
+              autocomplete="new-password"
+              required
+            >
+
+            <button type="submit" class="btn-primary full-btn">
+              Create Account
+            </button>
+          </form>
+
+          <p class="auth-switch">
+            Already have an account?
+            <button type="button" class="text-btn" id="showLogin">
+              Sign In
+            </button>
+          </p>
+        </div>
+
+        <!-- FORGOT PASSWORD -->
+        <div id="forgotForm" class="hidden">
+          <h2>Forgot Password?</h2>
+          <p class="muted" id="forgotHint">Enter your registered email address. We will email you a 6-digit code.</p>
+
+          <form id="forgotPasswordForm">
+            <label for="forgotEmail">Email Address</label>
+            <input
+              type="email"
+              id="forgotEmail"
+              placeholder="Enter your registered email"
+              required
+            >
+
+            <button type="submit" class="btn-primary full-btn">
+              Send Code
+            </button>
+          </form>
+
+          <form id="resetPasswordForm" class="hidden" autocomplete="off">
+            <label for="resetCode">6-digit Code</label>
+            <input type="text" id="resetCode" inputmode="numeric" maxlength="6" placeholder="Code from your email" required>
+
+            <label for="resetNewPassword">New Password</label>
+            <input type="password" id="resetNewPassword" minlength="8" placeholder="At least 8 characters" autocomplete="new-password" required>
+
+            <label for="resetConfirmPassword">Confirm New Password</label>
+            <input type="password" id="resetConfirmPassword" minlength="8" autocomplete="new-password" required>
+
+            <button type="submit" class="btn-primary full-btn">
+              Reset Password
+            </button>
+          </form>
+
+          <p class="auth-switch">
+            Remembered your password?
+            <button type="button" class="text-btn" id="backToLogin">
+              Back to Login
+            </button>
+          </p>
+        </div>
+
+      </div>
+    </div>
+  </section>
+
+
+  <!-- ================= MAIN USER APPLICATION ================= -->
+
+  <div id="appScreen" class="app hidden">
+
+    <!-- MOBILE HEADER -->
+    <header class="mobile-header">
+      <button type="button" id="menuToggle" class="icon-btn" aria-label="Open menu">
+        <i data-lucide="menu"></i>
+      </button>
+
+      <div class="mobile-header-brand">
+        <i data-lucide="calendar-check"></i>
+        <span>UniVenue</span>
+      </div>
+
+      <button type="button" class="icon-btn" data-page="notifications" aria-label="Notifications">
+        <i data-lucide="bell"></i>
+        <span id="mobileNotificationBadge" class="notification-dot hidden"></span>
+      </button>
+    </header>
+
+
+    <!-- SIDEBAR -->
+    <aside class="sidebar" id="sidebar">
+
+      <div class="sidebar-brand">
+        <div class="brand-icon">
+          <i data-lucide="calendar-check"></i>
+        </div>
+        <div>
+          <h2>UniVenue</h2>
+          <span>User Portal</span>
+        </div>
+      </div>
+
+      <nav class="sidebar-menu">
+
+        <p class="menu-label">MAIN MENU</p>
+
+        <button class="nav-item active" data-page="dashboard">
+          <i data-lucide="layout-dashboard"></i>
+          <span>Dashboard</span>
+        </button>
+
+        <button class="nav-item" data-page="venues">
+          <i data-lucide="building-2"></i>
+          <span>Browse Venues</span>
+        </button>
+
+        <button class="nav-item" data-page="reservation">
+          <i data-lucide="calendar-plus"></i>
+          <span>Reserve a Venue</span>
+        </button>
+
+        <button class="nav-item" data-page="myReservations">
+          <i data-lucide="clipboard-list"></i>
+          <span>My Reservations</span>
+        </button>
+
+        <button class="nav-item" data-page="calendar">
+          <i data-lucide="calendar-days"></i>
+          <span>Reservation Calendar</span>
+        </button>
+
+        <button class="nav-item" data-page="notifications">
+          <i data-lucide="bell"></i>
+          <span>Notifications</span>
+          <span class="nav-badge hidden" id="notificationBadge">0</span>
+        </button>
+
+        <p class="menu-label menu-label-spaced">ACCOUNT</p>
+
+        <button class="nav-item" data-page="profile">
+          <i data-lucide="user-round"></i>
+          <span>My Profile</span>
+        </button>
+
+        <button class="nav-item" data-page="contact">
+          <i data-lucide="headset"></i>
+          <span>Contact Admin</span>
+        </button>
+
+      </nav>
+
+      <div class="sidebar-bottom">
+        <button type="button" class="nav-item logout-btn" id="logoutBtn">
+          <i data-lucide="log-out"></i>
+          <span>Logout</span>
+        </button>
+
+        <div class="sidebar-version">
+          University Event Reservation System
+        </div>
+      </div>
+    </aside>
+
+
+    <!-- SIDEBAR OVERLAY FOR MOBILE -->
+    <div class="sidebar-overlay" id="sidebarOverlay"></div>
+
+
+    <!-- MAIN CONTENT -->
+    <main class="main-content">
+
+      <!-- TOPBAR -->
+      <header class="topbar">
+        <div>
+          <h2 id="pageTitle">Dashboard</h2>
+          <p id="pageSubtitle">Welcome to your event reservation portal.</p>
+        </div>
+
+        <div class="topbar-actions">
+          <button type="button" class="icon-btn theme-toggle" data-theme-toggle aria-label="Toggle dark mode"><svg class="icon-moon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg><svg class="icon-sun" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg></button>
+
+          <button type="button" class="icon-btn notification-button" data-page="notifications" aria-label="Notifications">
+            <i data-lucide="bell"></i>
+            <span id="topNotificationBadge" class="notification-dot hidden"></span>
+          </button>
+
+          <div class="topbar-user">
+            <div class="user-avatar small-avatar" id="topbarAvatar">U</div>
+            <div>
+              <strong id="topbarUserName">User Name</strong>
+              <span id="topbarUserRole">User Role</span>
+            </div>
+          </div>
+        </div>
+      </header>
+
+
+      <!-- ================= DASHBOARD ================= -->
+
+      <section class="page-section" id="page-dashboard">
+
+        <div class="welcome-banner">
+          <div>
+            <span class="welcome-label">USER DASHBOARD</span>
+            <h1>Welcome, <span id="welcomeName">User</span>!</h1>
+            <p>Manage your university event venue reservations here.</p>
+          </div>
+          <div class="welcome-icon">
+            <i data-lucide="calendar-check"></i>
+          </div>
+        </div>
+
+        <div class="stats-grid">
+
+          <div class="stat-card">
+            <div class="stat-icon green">
+              <i data-lucide="calendar-days"></i>
+            </div>
+            <div>
+              <span>Total Reservations</span>
+              <h2 id="totalReservations">0</h2>
+            </div>
+          </div>
+
+          <div class="stat-card">
+            <div class="stat-icon orange">
+              <i data-lucide="clock-3"></i>
+            </div>
+            <div>
+              <span>Pending</span>
+              <h2 id="pendingReservations">0</h2>
+            </div>
+          </div>
+
+          <div class="stat-card">
+            <div class="stat-icon blue">
+              <i data-lucide="check-circle-2"></i>
+            </div>
+            <div>
+              <span>Approved</span>
+              <h2 id="approvedReservations">0</h2>
+            </div>
+          </div>
+
+          <div class="stat-card">
+            <div class="stat-icon red">
+              <i data-lucide="x-circle"></i>
+            </div>
+            <div>
+              <span>Disapproved</span>
+              <h2 id="rejectedReservations">0</h2>
+            </div>
+          </div>
+
+        </div>
+
+
+        <div class="dashboard-grid">
+
+          <div class="content-card">
+            <div class="card-heading">
+              <div>
+                <h3>Recent Reservations</h3>
+                <p>Your latest venue reservation requests.</p>
+              </div>
+              <button type="button" class="text-btn" data-page="myReservations">
+                View All
+              </button>
+            </div>
+
+            <div class="table-responsive">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Event</th>
+                    <th>Venue</th>
+                    <th>Date</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody id="recentReservationsBody">
+                  <tr>
+                    <td colspan="4" class="empty-cell">No reservations yet.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+
+          <div class="content-card">
+            <div class="card-heading">
+              <div>
+                <h3>Quick Actions</h3>
+                <p>Start managing your events.</p>
+              </div>
+            </div>
+
+            <div class="quick-actions">
+              <button type="button" class="quick-action" data-page="venues">
+                <span class="quick-action-icon">
+                  <i data-lucide="building-2"></i>
+                </span>
+                <span>
+                  <strong>Browse Venues</strong>
+                  <small>Explore available event places</small>
+                </span>
+                <i data-lucide="chevron-right"></i>
+              </button>
+
+              <button type="button" class="quick-action" data-page="reservation">
+                <span class="quick-action-icon">
+                  <i data-lucide="calendar-plus"></i>
+                </span>
+                <span>
+                  <strong>New Reservation</strong>
+                  <small>Submit an event reservation</small>
+                </span>
+                <i data-lucide="chevron-right"></i>
+              </button>
+
+              <button type="button" class="quick-action" data-page="myReservations">
+                <span class="quick-action-icon">
+                  <i data-lucide="clipboard-list"></i>
+                </span>
+                <span>
+                  <strong>Track Reservations</strong>
+                  <small>Check your reservation status</small>
+                </span>
+                <i data-lucide="chevron-right"></i>
+              </button>
+            </div>
+          </div>
+
+        </div>
+
+
+        <div class="content-card">
+          <div class="card-heading">
+            <div>
+              <h3>Reservation Reminders</h3>
+              <p>Important updates about your requests.</p>
+            </div>
+          </div>
+
+          <div id="dashboardReminders" class="reminder-list">
+            <div class="empty-state">
+              <i data-lucide="bell-ring"></i>
+              <p>No reminders at the moment.</p>
+            </div>
+          </div>
+        </div>
+
+      </section>
+
+
+      <!-- ================= BROWSE VENUES ================= -->
+
+      <section class="page-section hidden" id="page-venues">
+
+        <div class="section-heading">
+          <div>
+            <h2>Browse University Venues</h2>
+            <p>Explore available places for your university events.</p>
+          </div>
+          <button type="button" class="btn-primary" data-page="reservation">
+            <i data-lucide="plus"></i>
+            Reserve a Venue
+          </button>
+        </div>
+
+        <div class="filter-toolbar">
+          <div class="search-box">
+            <i data-lucide="search"></i>
+            <input type="search" id="venueSearch" placeholder="Search venue name...">
+          </div>
+
+          <select id="venueTypeFilter">
+            <option value="">All Venue Types</option>
+            <option value="Auditorium">Auditorium</option>
+            <option value="Gymnasium">Gymnasium</option>
+            <option value="Conference Room">Conference Room</option>
+            <option value="Function Hall">Function Hall</option>
+            <option value="Open Area">Open Area</option>
+            <option value="Other">Other</option>
+          </select>
+        </div>
+
+        <div class="venue-grid" id="venueGrid">
+          <div class="empty-state">
+            <i data-lucide="building-2"></i>
+            <p>Loading university venues...</p>
+          </div>
+        </div>
+
+      </section>
+
+
+      <!-- ================= RESERVATION FORM ================= -->
+
+      <section class="page-section hidden" id="page-reservation">
+
+        <div class="section-heading">
+          <div>
+            <h2>Reserve a Venue</h2>
+            <p>Complete the form to submit your event reservation request.</p>
+          </div>
+        </div>
+
+        <div class="form-layout">
+
+          <div class="content-card reservation-form-card">
+
+            <div class="form-section-heading">
+              <span class="form-step">1</span>
+              <div>
+                <h3>Event Information</h3>
+                <p>Provide the details of your university event.</p>
+              </div>
+            </div>
+
+            <form id="reservationForm">
+
+              <div class="form-grid">
+
+                <div class="form-group full-width">
+                  <label for="eventTitle">Event Title <span class="required">*</span></label>
+                  <input
+                    type="text"
+                    id="eventTitle"
+                    placeholder="Example: University Foundation Day"
+                    required
+                  >
+                </div>
+
+                <div class="form-group">
+                  <label for="eventType">Event Type <span class="required">*</span></label>
+                  <input
+                    type="text"
+                    id="eventType"
+                    maxlength="60"
+                    placeholder="Type your event type (e.g. Seminar, Sports Fest, Meeting)"
+                    required
+                  >
+                </div>
+
+                <div class="form-group">
+                  <label for="expectedAttendees">Expected Participants <span class="required">*</span></label>
+                  <input
+                    type="number"
+                    id="expectedAttendees"
+                    min="1"
+                    placeholder="Number of participants"
+                    required
+                  >
+                </div>
+
+                <div class="form-group full-width">
+                  <label for="eventDescription">Event Description <span class="required">*</span></label>
+                  <textarea
+                    id="eventDescription"
+                    rows="4"
+                    placeholder="Describe the purpose and activities of your event..."
+                    required
+                  ></textarea>
+                </div>
+
+              </div>
+
+
+              <div class="form-section-heading form-section-spaced">
+                <span class="form-step">2</span>
+                <div>
+                  <h3>Venue and Schedule</h3>
+                  <p>Select your preferred venue and event schedule.</p>
+                </div>
+              </div>
+
+              <div class="form-grid">
+
+                <div class="form-group full-width">
+                  <label for="reservationVenue">Select Venue <span class="required">*</span></label>
+                  <select id="reservationVenue" required>
+                    <option value="">Loading venues...</option>
+                  </select>
+
+                  <div id="venueSuggestion" class="venue-suggestion hidden" aria-live="polite"></div>
+                </div>
+
+                <div class="form-group">
+                  <label for="eventDate">Event Date <span class="required">*</span></label>
+                  <input type="date" id="eventDate" required>
+                </div>
+
+                <div class="form-group">
+                  <label for="setupDate">Setup Date (Optional)</label>
+                  <input type="date" id="setupDate">
+                </div>
+
+                <div class="form-group">
+                  <label for="startTime">Start Time <span class="required">*</span></label>
+                  <input type="time" id="startTime" required>
+                </div>
+
+                <div class="form-group">
+                  <label for="endTime">End Time <span class="required">*</span></label>
+                  <input type="time" id="endTime" required>
+                </div>
+
+                <div class="form-group full-width">
+                  <label for="venueSetup">Venue Setup / Equipment Needed</label>
+                  <textarea
+                    id="venueSetup"
+                    rows="3"
+                    placeholder="Example: Chairs, tables, projector, sound system..."
+                  ></textarea>
+                </div>
+
+              </div>
+
+
+              <div class="form-section-heading form-section-spaced">
+                <span class="form-step">3</span>
+                <div>
+                  <h3>Additional Information</h3>
+                  <p>Provide contact details for event coordination.</p>
+                </div>
+              </div>
+
+              <div class="form-grid">
+
+                <div class="form-group">
+                  <label for="eventContactPerson">Contact Person <span class="required">*</span></label>
+                  <input
+                    type="text"
+                    id="eventContactPerson"
+                    placeholder="Name of contact person"
+                    required
+                  >
+                </div>
+
+                <div class="form-group">
+                  <label for="eventContactNumber">Contact Number <span class="required">*</span></label>
+                  <input
+                    type="tel"
+                    id="eventContactNumber"
+                    placeholder="Contact number"
+                    required
+                  >
+                </div>
+
+                <div class="form-group full-width">
+                  <label for="reservationRemarks">Additional Remarks</label>
+                  <textarea
+                    id="reservationRemarks"
+                    rows="3"
+                    placeholder="Other information for the administrator..."
+                  ></textarea>
+                </div>
+
+              </div>
+
+              <div class="reservation-notice">
+                <i data-lucide="info"></i>
+                <p>
+                  Submitting this form does not automatically confirm your reservation.
+                  Your request will be reviewed by the administrator.
+                  You will receive a notification after the admin approves or disapproves it.
+                </p>
+              </div>
+
+              <div class="form-actions">
+                <button type="reset" class="btn-outline" id="resetReservation">
+                  Clear Form
+                </button>
+                <button type="submit" class="btn-primary">
+                  <i data-lucide="send"></i>
+                  Submit Reservation
+                </button>
+              </div>
+
+            </form>
+          </div>
+
+
+          <aside class="reservation-side-info">
+
+            <div class="content-card">
+              <div class="side-info-icon">
+                <i data-lucide="clipboard-check"></i>
+              </div>
+              <h3>Reservation Process</h3>
+
+              <div class="process-list">
+                <div class="process-item">
+                  <span>1</span>
+                  <div>
+                    <strong>Submit Request</strong>
+                    <p>Complete and submit your reservation form.</p>
+                  </div>
+                </div>
+
+                <div class="process-item">
+                  <span>2</span>
+                  <div>
+                    <strong>Admin Review</strong>
+                    <p>The administrator checks your request and venue schedule.</p>
+                  </div>
+                </div>
+
+                <div class="process-item">
+                  <span>3</span>
+                  <div>
+                    <strong>Approval or Disapproval</strong>
+                    <p>The administrator makes the final decision.</p>
+                  </div>
+                </div>
+
+                <div class="process-item">
+                  <span>4</span>
+                  <div>
+                    <strong>Get Notified</strong>
+                    <p>Check your portal for the reservation status.</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="content-card help-card" data-page="contact" role="button" tabindex="0" title="Open Contact Admin">
+              <i data-lucide="help-circle"></i>
+              <h3>Need Assistance?</h3>
+              <p>Contact the university administrator for questions about venue reservations.</p>
+              <p class="help-contact">
+                <span data-contact="email"></span><br>
+                <span data-contact="phone"></span>
+              </p>
+              <span class="help-link">View contact details &rarr;</span>
+            </div>
+
+          </aside>
+
+        </div>
+
+      </section>
+
+
+      <!-- ================= MY RESERVATIONS ================= -->
+
+      <section class="page-section hidden" id="page-myReservations">
+
+        <div class="section-heading">
+          <div>
+            <h2>My Reservations</h2>
+            <p>View and track all your submitted reservation requests.</p>
+          </div>
+
+          <button type="button" class="btn-primary" data-page="reservation">
+            <i data-lucide="plus"></i>
+            New Reservation
+          </button>
+        </div>
+
+        <div class="reservation-filter-row">
+          <div class="search-box">
+            <i data-lucide="search"></i>
+            <input type="search" id="reservationSearch" placeholder="Search event or venue...">
+          </div>
+
+          <select id="reservationStatusFilter">
+            <option value="">All Status</option>
+            <option value="Pending">Pending</option>
+            <option value="Approved">Approved</option>
+            <option value="Rejected">Disapproved</option>
+            <option value="Cancelled">Cancelled</option>
+            <option value="Archived">Archived</option>
+          </select>
+        </div>
+
+        <div class="content-card">
+          <div class="table-responsive">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Event Title</th>
+                  <th>Venue</th>
+                  <th>Date</th>
+                  <th>Time</th>
+                  <th>Date Submitted</th>
+                  <th>Status</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody id="myReservationsBody">
+                <tr>
+                  <td colspan="7" class="empty-cell">Loading reservations...</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+      </section>
+
+
+      <!-- ================= RESERVATION CALENDAR ================= -->
+
+      <section class="page-section hidden" id="page-calendar">
+
+        <div class="section-heading">
+          <div>
+            <h2>Reservation Calendar</h2>
+            <p>See every approved and pending booking from all users, so you can pick a free date and time.</p>
+          </div>
+        </div>
+
+        <div class="content-card">
+          <div class="calendar-toolbar">
+            <button type="button" class="icon-btn" id="previousMonth" aria-label="Previous month">
+              <i data-lucide="chevron-left"></i>
+            </button>
+
+            <h3 id="calendarMonthYear">Month Year</h3>
+
+            <button type="button" class="icon-btn" id="nextMonth" aria-label="Next month">
+              <i data-lucide="chevron-right"></i>
+            </button>
+          </div>
+
+          <div class="calendar-grid" id="calendarGrid">
+            <!-- Calendar generated by user.js -->
+          </div>
+
+          <div class="calendar-legend">
+            <span><i class="legend-dot pending-dot"></i> Pending</span>
+            <span><i class="legend-dot approved-dot"></i> Approved</span>
+            <span><i class="legend-dot mine-dot"></i> Your reservation (outlined)</span>
+          </div>
+        </div>
+
+      </section>
+
+
+      <!-- ================= NOTIFICATIONS ================= -->
+
+      <section class="page-section hidden" id="page-notifications">
+
+        <div class="section-heading">
+          <div>
+            <h2>Notifications</h2>
+            <p>Stay updated about your reservation requests.</p>
+          </div>
+
+          <div class="notification-toolbar">
+            <div class="notification-tabs">
+              <button type="button" class="notif-tab active" data-notif-view="inbox">Inbox</button>
+              <button type="button" class="notif-tab" data-notif-view="archived">Archived</button>
+            </div>
+            <button type="button" class="btn-outline" id="archiveReadBtn">
+              <i data-lucide="archive"></i>
+              Archive Read
+            </button>
+            <button type="button" class="btn-outline" id="markAllRead">
+              <i data-lucide="check-check"></i>
+              Mark All as Read
+            </button>
+          </div>
+        </div>
+
+        <div class="content-card">
+          <div id="notificationList" class="notification-list">
+            <div class="empty-state">
+              <i data-lucide="bell"></i>
+              <p>No notifications available.</p>
+            </div>
+          </div>
+        </div>
+
+      </section>
+
+
+      <!-- ================= CONTACT ADMIN ================= -->
+
+      <section class="page-section hidden" id="page-contact">
+
+        <div class="contact-hero">
+
+          <div class="contact-hero-text">
+            <span class="contact-eyebrow">
+              <i data-lucide="headset"></i>
+              Administrator Support
+            </span>
+            <h2>How can we help you?</h2>
+            <p>Questions about a reservation, your account or a venue? Reach the administrator by email or phone.</p>
+
+            <div class="contact-hero-actions">
+              <a class="contact-btn-light" id="contactEmailBtn">
+                <i data-lucide="mail"></i>
+                Send an Email
+              </a>
+              <a class="contact-btn-ghost" data-contact-link="phone">
+                <i data-lucide="phone"></i>
+                Call Now
+              </a>
+            </div>
+          </div>
+
+          <div class="contact-hero-art" aria-hidden="true">
+            <i data-lucide="message-circle-question"></i>
+          </div>
+
+        </div>
+
+        <div class="contact-layout">
+
+          <div class="content-card contact-details">
+            <h3>Contact Details</h3>
+
+            <a class="contact-row" data-contact-link="email">
+              <span class="contact-icon"><i data-lucide="mail"></i></span>
+              <span>
+                <small>Email</small>
+                <strong data-contact="email"></strong>
+              </span>
+            </a>
+
+            <a class="contact-row" data-contact-link="phone">
+              <span class="contact-icon"><i data-lucide="phone"></i></span>
+              <span>
+                <small>Phone</small>
+                <strong data-contact="phone"></strong>
+              </span>
+            </a>
+
+            <div class="contact-row">
+              <span class="contact-icon"><i data-lucide="map-pin"></i></span>
+              <span>
+                <small>Office</small>
+                <strong data-contact="office"></strong>
+              </span>
+            </div>
+
+            <div class="contact-row">
+              <span class="contact-icon"><i data-lucide="clock"></i></span>
+              <span>
+                <small>Office Hours</small>
+                <strong data-contact="hours"></strong>
+              </span>
+            </div>
+          </div>
+
+          <div class="content-card contact-topics">
+            <h3>What do you need help with?</h3>
+            <p class="muted">Pick a topic and we will open an email with the subject already filled in.</p>
+
+            <div class="topic-grid">
+
+              <a class="topic-item" data-contact-topic="Question about my reservation request">
+                <i data-lucide="calendar-check"></i>
+                <span>Reservation request</span>
+              </a>
+
+              <a class="topic-item" data-contact-topic="Status of my reservation">
+                <i data-lucide="hourglass"></i>
+                <span>Approval status</span>
+              </a>
+
+              <a class="topic-item" data-contact-topic="Change or cancel my reservation">
+                <i data-lucide="calendar-x"></i>
+                <span>Change or cancel</span>
+              </a>
+
+              <a class="topic-item" data-contact-topic="Venue availability or capacity">
+                <i data-lucide="building-2"></i>
+                <span>Venue availability</span>
+              </a>
+
+              <a class="topic-item" data-contact-topic="Problem with my account or password">
+                <i data-lucide="key-round"></i>
+                <span>Account or password</span>
+              </a>
+
+              <a class="topic-item" data-contact-topic="Other question">
+                <i data-lucide="message-square"></i>
+                <span>Something else</span>
+              </a>
+
+            </div>
+          </div>
+
+        </div>
+
+      </section>
+
+
+      <!-- ================= PROFILE ================= -->
+
+      <section class="page-section hidden" id="page-profile">
+
+        <div class="section-heading">
+          <div>
+            <h2>My Profile</h2>
+            <p>View and update your account information.</p>
+          </div>
+        </div>
+
+        <div class="content-card profile-card">
+
+          <div class="profile-header">
+            <div class="profile-avatar" id="profileAvatar">U</div>
+            <div class="profile-header-info">
+              <h3 id="profileDisplayName">User Name</h3>
+              <p id="profileDisplayRole">User Role</p>
+              <div class="photo-actions">
+                <button type="button" class="btn-outline btn-small" id="profilePhotoBtn"><i data-lucide="camera"></i> Add / Change Photo</button>
+                <button type="button" class="btn-outline btn-small hidden" id="profilePhotoRemove"><i data-lucide="trash-2"></i> Remove</button>
+                <input type="file" id="profilePhotoInput" accept="image/png,image/jpeg,image/webp" hidden>
+              </div>
+              <small class="photo-hint">JPG, PNG or WEBP. Click Save Changes to keep it.</small>
+            </div>
+          </div>
+
+          <form id="profileForm">
+
+            <div class="form-grid">
+
+              <div class="form-group">
+                <label for="profileName">Full Name</label>
+                <input type="text" id="profileName" required>
+              </div>
+
+              <div class="form-group">
+                <label for="profileRole">Position</label>
+                <input type="text" id="profileRole" disabled>
+              </div>
+
+              <div class="form-group">
+                <label for="profileOrganization">Organization Name</label>
+                <input type="text" id="profileOrganization">
+              </div>
+
+              <div class="form-group">
+                <label for="profileDepartment">Department / College</label>
+                <input type="text" id="profileDepartment">
+              </div>
+
+              <div class="form-group">
+                <label for="profileEmail">Email Address</label>
+                <input type="email" id="profileEmail" disabled>
+              </div>
+
+              <div class="form-group">
+                <label for="profileContact">Contact Number</label>
+                <input type="tel" id="profileContact" required>
+              </div>
+
+            </div>
+
+            <div class="form-actions">
+              <button type="submit" class="btn-primary">
+                <i data-lucide="save"></i>
+                Save Changes
+              </button>
+            </div>
+
+          </form>
+        </div>
+
+      </section>
+
+
+      <!-- FOOTER -->
+      <footer class="main-footer">
+        <p>© <span id="currentYear"></span> UniVenue | University Event Place Reservation System</p>
+      </footer>
+
+    </main>
+  </div>
+
+
+  <!-- ================= RESERVATION DETAILS MODAL ================= -->
+
+  <div class="modal-backdrop hidden" id="reservationDetailsModal">
+    <div class="modal">
+      <div class="modal-header">
+        <div>
+          <h3>Reservation Details</h3>
+          <p>View your reservation information.</p>
+        </div>
+        <button type="button" class="icon-btn modal-close" data-close-modal="reservationDetailsModal" aria-label="Close">
+          <i data-lucide="x"></i>
+        </button>
+      </div>
+
+      <div class="modal-body" id="reservationDetailsContent">
+        <!-- Details generated by user.js -->
+      </div>
+
+      <div class="modal-footer" id="reservationDetailsActions">
+        <button type="button" class="btn-outline" data-close-modal="reservationDetailsModal">
+          Close
+        </button>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- ================= CANCEL RESERVATION MODAL ================= -->
+
+  <div class="modal-backdrop hidden" id="cancelReservationModal">
+    <div class="modal modal-small">
+
+      <div class="modal-header">
+        <div>
+          <h3>Cancel Reservation</h3>
+          <p>Are you sure you want to cancel this request?</p>
+        </div>
+        <button type="button" class="icon-btn modal-close" data-close-modal="cancelReservationModal" aria-label="Close">
+          <i data-lucide="x"></i>
+        </button>
+      </div>
+
+      <div class="modal-body">
+        <p id="cancelReservationMessage">
+          This action cannot be undone.
+        </p>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn-outline" data-close-modal="cancelReservationModal">
+          Keep Reservation
+        </button>
+        <button type="button" class="btn-danger" id="confirmCancelReservation">
+          Cancel Reservation
+        </button>
+      </div>
+
+    </div>
+  </div>
+
+
+  <!-- ================= TOAST MESSAGE ================= -->
+
+  <!-- ================= APPROVAL CERTIFICATE MODAL ================= -->
+
+  <div class="modal-backdrop hidden" id="certificateModal">
+    <div class="modal modal-certificate">
+      <div class="modal-header">
+        <div>
+          <h3>Approval Letter</h3>
+          <p>Issued after the administrator approved your reservation.</p>
+        </div>
+        <button type="button" class="icon-btn modal-close" data-close-modal="certificateModal" aria-label="Close">
+          <i data-lucide="x"></i>
+        </button>
+      </div>
+
+      <div class="modal-body" id="certificateContent">
+        <!-- Approval letter generated by user.js -->
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn-outline" data-close-modal="certificateModal">Close</button>
+        <button type="button" class="btn-primary" id="printCertificateBtn">Print / Save as PDF</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toastContainer" class="toast-container" aria-live="polite"></div>
+
+
+  <!-- JAVASCRIPT -->
+  <script src="user.js"></script>
+
+  <script>
+    if (window.lucide) {
+      lucide.createIcons();
+    }
+    document.getElementById("currentYear").textContent = new Date().getFullYear();
+  </script>
+
+</body>
+</html>

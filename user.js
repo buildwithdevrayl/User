@@ -4,6 +4,14 @@
  ************************************************************/
 
 const API_URL = "https://script.google.com/macros/s/AKfycbw317MK_8N46nCIe7xcK6W23aw6_BXQMJmxp2w6A_iQDnegJQbv59T3V6prr2KbxjrRXA/exec";
+// ---- Administrator contact details (edit these) ----
+const ADMIN_CONTACT = {
+  email: "eivannimer29@gmail.com",
+  phone: "+63 916 204 0487",
+  office: "Office of Vice President of Accademic Affairs, Administration Building",
+  hours: "Monday to Friday, 8:00 AM - 5:00 PM"
+};
+
 const USER_SESSION_KEY = "eventVenueUserSession";
 const USER_PAGE_KEY = "eventVenueUserPage";   // remembers the open page after refresh
 
@@ -81,8 +89,13 @@ function formatDate(d) {
   return isNaN(date) ? d : date.toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" });
 }
 
+// "Rejected" is shown to users as "Disapproved" (the stored value is unchanged).
+function statusLabel(status) {
+  return String(status) === "Rejected" ? "Disapproved" : status;
+}
+
 function badge(status) {
-  return `<span class="status-badge status-${esc(String(status).toLowerCase())}">${esc(status)}</span>`;
+  return `<span class="status-badge status-${esc(String(status).toLowerCase())}">${esc(statusLabel(status))}</span>`;
 }
 
 function setButtonBusy(form, busy) {
@@ -143,12 +156,14 @@ function showAuth(form) {
   $("authScreen").classList.remove("hidden");
   ["loginForm", "registerForm", "forgotForm"].forEach(id => $(id).classList.add("hidden"));
   $(form + "Form").classList.remove("hidden");
+  if (form === "forgot") showForgotStep(1);
 }
 
 function showApp() {
   $("authScreen").classList.add("hidden");
   $("appScreen").classList.remove("hidden");
   updateUserInfo();
+  restoreDraft();
   const savedPage = localStorage.getItem(USER_PAGE_KEY);
   const startPage = savedPage && PAGE_TITLES[savedPage] ? savedPage : "dashboard";
   showPage(startPage);
@@ -223,12 +238,45 @@ async function handleLogin(e) {
   setButtonBusy(form, false);
 }
 
+let resetEmail = "";
+
+function showForgotStep(step) {
+  $("forgotPasswordForm").classList.toggle("hidden", step !== 1);
+  $("resetPasswordForm").classList.toggle("hidden", step !== 2);
+  $("forgotHint").textContent = step === 1
+    ? "Enter your registered email address. We will email you a 6-digit code."
+    : "Enter the 6-digit code we emailed you and choose a new password.";
+}
+
 async function handleForgot(e) {
   e.preventDefault();
   try {
-    const result = await api("userForgotPassword", { email: val("forgotEmail") });
+    const email = val("forgotEmail");
+    const result = await api("userForgotPassword", { email });
+    resetEmail = email;
     showToast(result.message, "success");
-    e.target.reset();
+    showForgotStep(2);
+  } catch (err) { /* toast shown */ }
+}
+
+async function handleResetPassword(e) {
+  e.preventDefault();
+  if ($("resetNewPassword").value !== $("resetConfirmPassword").value) {
+    showToast("The passwords do not match.", "error");
+    return;
+  }
+  try {
+    const result = await api("userResetPassword", {
+      email: resetEmail,
+      code: val("resetCode"),
+      newPassword: $("resetNewPassword").value
+    });
+    showToast(result.message, "success");
+    $("resetPasswordForm").reset();
+    $("forgotPasswordForm").reset();
+    showForgotStep(1);
+    showAuth("login");
+    if ($("loginEmail")) $("loginEmail").value = resetEmail;
   } catch (err) { /* toast shown */ }
 }
 
@@ -238,6 +286,7 @@ async function handleLogout() {
   });
   if (!ok) return;
   try { await api("userLogout", {}, { silent: true }); } catch (e) { /* ignore */ }
+  clearDraft();   // do not leave a half-filled form behind on a shared computer
   clearSession();
   showAuth("login");
   showToast("You have been logged out.");
@@ -322,8 +371,37 @@ const PAGE_TITLES = {
   myReservations: ["My Reservations", "Track your reservation requests."],
   calendar: ["Reservation Calendar", "View your event schedule."],
   notifications: ["Notifications", "Updates about your requests."],
-  profile: ["My Profile", "Manage your account information."]
+  profile: ["My Profile", "Manage your account information."],
+  contact: ["Contact Admin", "Get help from the administrator."]
 };
+
+// Fills every contact spot (login page and Contact Admin page).
+function renderAdminContact() {
+  document.querySelectorAll("[data-contact]").forEach(el => {
+    el.textContent = ADMIN_CONTACT[el.dataset.contact] || "";
+  });
+
+  document.querySelectorAll("[data-contact-link]").forEach(el => {
+    const type = el.dataset.contactLink;
+    el.href = type === "email"
+      ? "mailto:" + ADMIN_CONTACT.email
+      : "tel:" + ADMIN_CONTACT.phone.replace(/[^\d+]/g, "");
+  });
+
+  const name = session && session.user ? session.user.fullName : "";
+
+  const mail = subject =>
+    "mailto:" + ADMIN_CONTACT.email +
+    "?subject=" + encodeURIComponent(subject) +
+    "&body=" + encodeURIComponent("Hello Admin,\n\n\n\nThank you,\n" + name);
+
+  const button = $("contactEmailBtn");
+  if (button) button.href = mail("Venue reservation help");
+
+  document.querySelectorAll("[data-contact-topic]").forEach(el => {
+    el.href = mail(el.dataset.contactTopic);
+  });
+}
 
 function showPage(name) {
   if (name !== "profile" && pendingPhoto !== undefined) { pendingPhoto = undefined; updateUserInfo(); }
@@ -343,6 +421,7 @@ function showPage(name) {
 
   closeSidebar();
   window.scrollTo({ top: 0 });
+  if (name === "contact") renderAdminContact();
 
   if (name === "dashboard") loadDashboard();
   if (name === "venues") loadVenues();
@@ -448,10 +527,108 @@ function renderVenues() {
 
 function populateVenueSelect() {
   const select = $("reservationVenue");
-  const current = select.value;
+  const current = select.value || (readDraft().reservationVenue || "");
   select.innerHTML = `<option value="">Select venue</option>` +
     venues.map(v => `<option value="${esc(v.venueId)}">${esc(v.venueName)} (Capacity ${esc(v.capacity)})</option>`).join("");
   if (current) select.value = current;
+  updateVenueSuggestion();
+}
+
+/* ---------- venue suggestion (capacity check) ----------
+   When the expected participants are more than the selected venue can
+   hold, suggest available venues that fit. Venues already approved for
+   the chosen date and time are left out when that information is known. */
+
+function selectedVenue() {
+  return venues.find(v => String(v.venueId) === String(val("reservationVenue")));
+}
+
+function venueIsTaken(v) {
+  const date = val("eventDate"), start = val("startTime"), end = val("endTime");
+  if (!date || !start || !end) return false;
+  return calendarEvents.some(c =>
+    String(c.status).toLowerCase() === "approved" &&
+    String(c.venueId) === String(v.venueId) &&
+    String(c.eventDate) === date &&
+    start < String(c.endTime) && end > String(c.startTime));
+}
+
+function updateVenueSuggestion() {
+  const box = $("venueSuggestion");
+  if (!box) return;
+
+  const people = Number(val("expectedAttendees"));
+  const chosen = selectedVenue();
+
+  if (!people || people < 1 || !chosen || Number(chosen.capacity) >= people) {
+    box.classList.add("hidden");
+    box.innerHTML = "";
+    return;
+  }
+
+  const fits = venues
+    .filter(v => Number(v.capacity) >= people && !venueIsTaken(v))
+    .sort((a, b) => Number(a.capacity) - Number(b.capacity))
+    .slice(0, 5);
+
+  let html = `<p class="suggest-warning"><strong>${esc(chosen.venueName)}</strong> holds only ${esc(chosen.capacity)} people, but you expect ${esc(people)} participants.</p>`;
+
+  if (fits.length) {
+    html += `<p class="suggest-title">Suggested venues that fit:</p><div class="suggest-list">` +
+      fits.map(v => `
+        <button type="button" class="suggest-item" data-suggest-venue="${esc(v.venueId)}">
+          <span><strong>${esc(v.venueName)}</strong><small>${esc(v.location || "")}</small></span>
+          <span class="suggest-cap">Capacity ${esc(v.capacity)}</span>
+        </button>`).join("") + `</div>`;
+  } else {
+    const biggest = Math.max(0, ...venues.map(v => Number(v.capacity) || 0));
+    html += `<p class="suggest-title">No available venue can hold ${esc(people)} participants${biggest ? ` (the largest venue holds ${esc(biggest)})` : ""}. Please reduce the number of participants or contact the administrator.</p>`;
+  }
+
+  box.innerHTML = html;
+  box.classList.remove("hidden");
+}
+
+/* ---------- reservation form draft ----------
+   What the user types is saved in this browser, so an accidental
+   refresh does not wipe the form. It is cleared after a successful
+   submit, on Clear/Reset, and on logout. */
+
+const DRAFT_FIELDS = [
+  "eventTitle", "eventType", "expectedAttendees", "eventDescription",
+  "reservationVenue", "eventDate", "setupDate", "startTime", "endTime",
+  "venueSetup", "eventContactPerson", "eventContactNumber", "reservationRemarks"
+];
+
+function draftKey() {
+  const id = session && session.user && session.user.userId;
+  return id ? "eventVenueReservationDraft_" + id : null;
+}
+
+function readDraft() {
+  const key = draftKey();
+  if (!key) return {};
+  try { return JSON.parse(localStorage.getItem(key)) || {}; } catch (e) { return {}; }
+}
+
+function saveDraft() {
+  const key = draftKey();
+  if (!key) return;
+  const draft = {};
+  DRAFT_FIELDS.forEach(id => { if ($(id)) draft[id] = $(id).value; });
+  try { localStorage.setItem(key, JSON.stringify(draft)); } catch (e) { /* storage full or blocked */ }
+}
+
+function clearDraft() {
+  const key = draftKey();
+  if (key) { try { localStorage.removeItem(key); } catch (e) { /* ignore */ } }
+}
+
+function restoreDraft() {
+  const draft = readDraft();
+  DRAFT_FIELDS.forEach(id => {
+    if ($(id) && draft[id] !== undefined && draft[id] !== "") $(id).value = draft[id];
+  });
 }
 
 /* ---------- reservation form ---------- */
@@ -464,12 +641,22 @@ async function handleReservation(e) {
     return showToast("End time must be later than start time.", "error");
   }
 
+  const picked = selectedVenue();
+  if (picked && Number(picked.capacity) > 0 && Number(val("expectedAttendees")) > Number(picked.capacity)) {
+    updateVenueSuggestion();
+    $("venueSuggestion").scrollIntoView({ behavior: "smooth", block: "center" });
+    return showToast("This venue is too small for your participants. Please choose one of the suggested venues.", "error");
+  }
+
   setButtonBusy(form, true);
   try {
     // Block double booking: check the latest bookings before submitting.
     const cal = await api("userGetCalendar");
     calendarEvents = cal.reservations || [];
+    // Only APPROVED bookings block a slot; pending requests may overlap
+    // and the admin decides which one is approved.
     const clash = calendarEvents.find(c =>
+      String(c.status).toLowerCase() === "approved" &&
       String(c.venueId) === String(val("reservationVenue")) &&
       String(c.eventDate) === String(val("eventDate")) &&
       val("startTime") < String(c.endTime) &&
@@ -497,6 +684,7 @@ async function handleReservation(e) {
     });
     showToast(result.message || "Reservation submitted.");
     form.reset();
+    clearDraft();
     showPage("myReservations");
   } catch (err) { /* toast shown */ }
   setButtonBusy(form, false);
@@ -680,7 +868,7 @@ function viewReservation(id) {
     row("Contact Person", r.contactPerson) + row("Contact Number", r.contactNumber) +
     row("Your Remarks", r.userRemarks) + row("Admin Remarks", r.adminRemarks) +
     `<p><strong>Status:</strong> ${badge(r.status)}</p>` +
-    (r.cancellationStatus ? row("Cancellation", `${r.cancellationStatus} — ${r.cancellationReason}`) : "");
+    (r.cancellationStatus ? row("Cancellation", `${statusLabel(r.cancellationStatus)} — ${r.cancellationReason}`) : "");
   setDetailsActions(r);
   openModal("reservationDetailsModal");
 }
@@ -742,7 +930,7 @@ function renderCalendar() {
       <span class="calendar-date">${d}</span>
       ${events.map(r => `<div class="calendar-event ${esc(String(r.status).toLowerCase())}${r.isMine ? " mine" : ""}"
           data-calendar-event="${esc(r.reservationId)}" role="button" tabindex="0"
-          title="${esc(r.eventTitle)} | ${esc(r.venueName)} | ${esc(formatTimeRange(r.startTime, r.endTime))} | ${esc(r.status)}">
+          title="${esc(r.eventTitle)} | ${esc(r.venueName)} | ${esc(formatTimeRange(r.startTime, r.endTime))} | ${esc(statusLabel(r.status))}">
           <span class="ev-time">${esc(formatTime(r.startTime))} - ${esc(formatTime(r.endTime))}</span>
           <span class="ev-title">${esc(r.eventTitle)}</span>
           <span class="ev-venue">${esc(r.venueName)}</span>
@@ -935,7 +1123,23 @@ function init() {
   $("userLoginForm").addEventListener("submit", handleLogin);
   $("userRegisterForm").addEventListener("submit", handleRegister);
   $("forgotPasswordForm").addEventListener("submit", handleForgot);
+  $("resetPasswordForm").addEventListener("submit", handleResetPassword);
   $("reservationForm").addEventListener("submit", handleReservation);
+  $("reservationForm").addEventListener("input", saveDraft);
+  ["expectedAttendees", "reservationVenue", "eventDate", "startTime", "endTime"].forEach(id => {
+    $(id).addEventListener("input", updateVenueSuggestion);
+    $(id).addEventListener("change", updateVenueSuggestion);
+  });
+  $("venueSuggestion").addEventListener("click", e => {
+    const item = e.target.closest("[data-suggest-venue]");
+    if (!item) return;
+    $("reservationVenue").value = item.dataset.suggestVenue;
+    saveDraft();
+    updateVenueSuggestion();
+    showToast("Venue changed to " + selectedVenue().venueName + ".", "success");
+  });
+  $("reservationForm").addEventListener("change", saveDraft);
+  $("reservationForm").addEventListener("reset", () => setTimeout(clearDraft, 0));
   $("profileForm").addEventListener("submit", handleProfile);
   $("profilePhotoBtn").addEventListener("click", () => $("profilePhotoInput").click());
   $("profilePhotoInput").addEventListener("change", handlePhotoPicked);
@@ -961,6 +1165,15 @@ function init() {
     b.addEventListener("click", () => setNotificationView(b.dataset.notifView)));
   $("confirmCancelReservation").addEventListener("click", confirmCancel);
 
+  // Keyboard: Enter / Space opens a card that acts as a link (Need Assistance?).
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter" && e.key !== " ") return;
+    const card = e.target.closest && e.target.closest('[data-page][role="button"]');
+    if (!card) return;
+    e.preventDefault();
+    showPage(card.dataset.page);
+  });
+
   // One delegated click handler covers buttons that are created dynamically
   document.addEventListener("click", (e) => {
     const page = e.target.closest("[data-page]");
@@ -974,7 +1187,7 @@ function init() {
     const reserve = e.target.closest("[data-reserve-venue]");
     if (reserve) {
       showPage("reservation");
-      setTimeout(() => { $("reservationVenue").value = reserve.dataset.reserveVenue; }, 400);
+      setTimeout(() => { $("reservationVenue").value = reserve.dataset.reserveVenue; saveDraft(); }, 400);
       return;
     }
 
@@ -1008,10 +1221,15 @@ function init() {
 
   // Min date on reservation form
   const todayStr = new Date().toISOString().substring(0, 10);
-  $("eventDate").min = todayStr;
+  // Requests must be made at least one day ahead: a pending request that
+  // is not approved by the day before the event is disapproved automatically.
+  const t = new Date(Date.now() + 24 * 60 * 60 * 1000);
+  const tomorrowStr = [t.getFullYear(), String(t.getMonth() + 1).padStart(2, "0"), String(t.getDate()).padStart(2, "0")].join("-");
+  $("eventDate").min = tomorrowStr;
   $("setupDate").min = todayStr;
 
   $("currentYear").textContent = new Date().getFullYear();
+  renderAdminContact();
   refreshIcons();
 
   if (loadSession()) showApp();
