@@ -8,7 +8,7 @@ const API_URL = "https://script.google.com/macros/s/AKfycbw317MK_8N46nCIe7xcK6W2
 const ADMIN_CONTACT = {
   email: "eivannimer29@gmail.com",
   phone: "+63 916 204 0487",
-  office: "Office of Vice President of Accademic Affairs, Administration Building",
+  office: "Office of Student Affairs, Administration Building",
   hours: "Monday to Friday, 8:00 AM - 5:00 PM"
 };
 
@@ -105,19 +105,57 @@ function setButtonBusy(form, busy) {
 
 /* ---------- API ---------- */
 
+/* ---------- speed: remember the last answers for this tab ---------- */
+const DATA_PREFIX = "uvUser_";
+const CACHED_READS = ["userGetDashboard", "userGetVenues", "userGetReservations", "userGetCalendar", "userGetNotifications"];
+const pendingReads = new Map();   // identical requests share one trip
+
+function cached(action) {
+  try { return JSON.parse(sessionStorage.getItem(DATA_PREFIX + action)); } catch (e) { return null; }
+}
+
+function clearCachedData() {
+  pendingReads.clear();
+  CACHED_READS.forEach(a => sessionStorage.removeItem(DATA_PREFIX + a));
+}
+
+function sharedRead(action, data, send) {
+  if (!CACHED_READS.includes(action)) {
+    // Something was changed, so the remembered answers are out of date.
+    if (!/get|summary|message/i.test(action)) clearCachedData();
+    return send();
+  }
+  const key = action + JSON.stringify(data);
+  if (pendingReads.has(key)) return pendingReads.get(key);
+  const request = send().then(result => {
+    if (pendingReads.get(key) === request) {
+      try { sessionStorage.setItem(DATA_PREFIX + action, JSON.stringify(result)); } catch (e) { /* full */ }
+    }
+    return result;
+  }).finally(() => { if (pendingReads.get(key) === request) pendingReads.delete(key); });
+  pendingReads.set(key, request);
+  return request;
+}
+
 async function api(action, data = {}, { silent = false } = {}) {
   try {
-    const response = await fetch(API_URL, {
-      method: "POST",
-      // No Content-Type header on purpose: avoids a CORS preflight that Apps Script cannot answer.
-      body: JSON.stringify({ action, token: session ? session.token : "", ...data })
+    return await sharedRead(action, data, async () => {
+      const response = await fetch(API_URL, {
+        method: "POST",
+        // No Content-Type header on purpose: avoids a CORS preflight that Apps Script cannot answer.
+        body: JSON.stringify({ action, token: session ? session.token : "", ...data })
+      });
+      if (!response.ok) throw new Error("Server connection failed.");
+      const result = await response.json();
+      if (result.success === false) throw new Error(result.message || "Request failed.");
+      return result;
     });
-    if (!response.ok) throw new Error("Server connection failed.");
-    const result = await response.json();
-    if (result.success === false) throw new Error(result.message || "Request failed.");
-    return result;
   } catch (error) {
     console.error("API error (" + action + "):", error);
+    if (/portal is currently closed/i.test(error.message)) {
+      // The admin closed the portal: sign out and show the reason on the login page.
+      checkPortalStatus();
+    }
     if (/session/i.test(error.message) && session) {
       clearSession();
       showAuth("login");
@@ -140,10 +178,14 @@ function loadSession() {
     if (s && s.token && s.expiresAt > Date.now()) { session = s; return s; }
   } catch (e) { /* ignore */ }
   localStorage.removeItem(USER_SESSION_KEY);
+  clearCachedData();
   return null;
 }
 
 function clearSession() {
+  if (window.clearSavedFilters) window.clearSavedFilters();
+  stopMessagePolling();
+  clearCachedData();
   session = null;
   localStorage.removeItem(USER_PAGE_KEY);
   localStorage.removeItem(USER_SESSION_KEY);
@@ -151,18 +193,73 @@ function clearSession() {
 
 /* ---------- auth screens ---------- */
 
+/* ---------- portal closed by the admin ---------- */
+
+function applyPortalStatus(state) {
+  const closed = !!(state && state.closed);
+
+  $("portalClosedBanner").classList.toggle("hidden", !closed);
+
+  if (closed) {
+    $("portalClosedReason").textContent = state.reason || "The administrator has temporarily closed the portal.";
+    $("portalClosedSince").textContent = state.closedAt ? "Closed since " + state.closedAt : "";
+  }
+
+  // No logging in or registering while closed.
+  ["loginForm", "registerForm"].forEach(id => {
+    $(id).querySelectorAll('input, select, textarea, button[type="submit"]')
+      .forEach(el => { el.disabled = closed; });
+  });
+}
+
+async function loadPortalStatus() {
+  try {
+    applyPortalStatus(await api("getPortalStatus", {}, { silent: true }));
+  } catch (err) { /* keep the page as it is */ }
+}
+
+// Asks the server whether the portal is open. If the admin closed it while
+// the user is logged in, sign them out and show a pop-up with the reason.
+async function checkPortalStatus() {
+  let state;
+
+  try {
+    state = await api("getPortalStatus", {}, { silent: true });
+  } catch (err) { return; }
+
+  const wasLoggedIn = !!session;
+
+  applyPortalStatus(state);
+
+  if (state.closed && wasLoggedIn) {
+    clearSession();
+    showAuth("login");
+    $("portalClosedModalReason").textContent = state.reason || "The administrator has temporarily closed the portal.";
+    $("portalClosedModalSince").textContent = state.closedAt ? "Closed since " + state.closedAt : "";
+    openModal("portalClosedModal");
+  }
+}
+
 function showAuth(form) {
   $("appScreen").classList.add("hidden");
   $("authScreen").classList.remove("hidden");
   ["loginForm", "registerForm", "forgotForm"].forEach(id => $(id).classList.add("hidden"));
   $(form + "Form").classList.remove("hidden");
   if (form === "forgot") showForgotStep(1);
+  loadPortalStatus();
 }
 
 function showApp() {
   $("authScreen").classList.add("hidden");
   $("appScreen").classList.remove("hidden");
   updateUserInfo();
+  startMessagePolling();
+  // Start with the last known data while fresh data loads.
+  venues = cached("userGetVenues")?.venues || venues;
+  reservations = cached("userGetReservations")?.reservations || reservations;
+  calendarEvents = cached("userGetCalendar")?.reservations || calendarEvents;
+  api("userGetReservations", {}, { silent: true })
+    .then(r => { reservations = r.reservations || []; }).catch(() => {});
   restoreDraft();
   const savedPage = localStorage.getItem(USER_PAGE_KEY);
   const startPage = savedPage && PAGE_TITLES[savedPage] ? savedPage : "dashboard";
@@ -369,6 +466,7 @@ const PAGE_TITLES = {
   venues: ["Browse Venues", "Explore available university venues."],
   reservation: ["Reserve a Venue", "Submit a new reservation request."],
   myReservations: ["My Reservations", "Track your reservation requests."],
+  completed: ["Completed Events", "Events that have already taken place."],
   calendar: ["Reservation Calendar", "View your event schedule."],
   notifications: ["Notifications", "Updates about your requests."],
   profile: ["My Profile", "Manage your account information."],
@@ -421,12 +519,12 @@ function showPage(name) {
 
   closeSidebar();
   window.scrollTo({ top: 0 });
-  if (name === "contact") renderAdminContact();
+  if (name === "contact") { renderAdminContact(); startChat(); } else { stopChat(); }
 
   if (name === "dashboard") loadDashboard();
   if (name === "venues") loadVenues();
   if (name === "reservation") loadVenues();
-  if (name === "myReservations") loadReservations();
+  if (name === "myReservations" || name === "completed") loadReservations();
   if (name === "calendar") loadCalendar();
   if (name === "notifications") loadNotifications();
   if (name === "profile") loadProfile();
@@ -445,8 +543,14 @@ function closeSidebar() {
 /* ---------- dashboard ---------- */
 
 async function loadDashboard() {
+  const last = cached("userGetDashboard");
+  if (last) showDashboardData(last);
   try {
-    const dash = await api("userGetDashboard");
+    showDashboardData(await api("userGetDashboard"));
+  } catch (err) { /* toast shown */ }
+}
+
+function showDashboardData(dash) {
     const s = dash.stats || {};
     $("totalReservations").textContent = s.totalReservations ?? 0;
     $("pendingReservations").textContent = s.pendingReservations ?? 0;
@@ -476,7 +580,6 @@ async function loadDashboard() {
       : `<div class="empty-state"><i data-lucide="bell-ring"></i><p>No reminders at the moment.</p></div>`;
     refreshIcons();
     updateBadge(dash.unreadNotifications || 0);
-  } catch (err) { /* toast shown */ }
 }
 
 /* ---------- venues ---------- */
@@ -703,7 +806,56 @@ async function loadReservations() {
   }
 }
 
+// "Queue #2 of 3" for a Pending request that shares its slot with others.
+function queueLabel(r) {
+  if (String(r.status) !== "Pending" || Number(r.queueTotal) < 2) return "";
+  const first = Number(r.queuePosition) === 1;
+  return `<br><small class="queue-note${first ? " first" : ""}">${first ? "First in queue" : "Queue #" + esc(r.queuePosition)} of ${esc(r.queueTotal)}</small>`;
+}
+
+// An approved reservation whose end time has passed counts as Completed.
+function isCompleted(r) {
+  if (String(r.status) !== "Approved") return false;
+  const date = String(r.eventDate).substring(0, 10);
+  const now = new Date();
+  const today = localDateString(now);
+  if (date < today) return true;
+  const hhmm = String(now.getHours()).padStart(2, "0") + ":" + String(now.getMinutes()).padStart(2, "0");
+  return date === today && !!r.endTime && String(r.endTime) <= hhmm;
+}
+
+function renderCompleted() {
+  const body = $("completedBody");
+  if (!body) return;
+
+  const q = val("completedSearch").toLowerCase();
+
+  const list = reservations
+    .filter(r => isCompleted(r) && !r.isArchived &&
+      (!q || `${r.eventTitle} ${r.venueName}`.toLowerCase().includes(q)))
+    .sort((a, b) => String(b.eventDate).localeCompare(String(a.eventDate)));
+
+  body.innerHTML = list.length
+    ? list.map(r => `
+        <tr>
+          <td>${esc(r.eventTitle)}</td>
+          <td>${esc(r.venueName)}</td>
+          <td>${esc(formatDate(r.eventDate))}</td>
+          <td class="time-cell"><strong>${esc(formatTimeRange(r.startTime, r.endTime))}</strong></td>
+          <td>${esc(r.expectedAttendees)}</td>
+          <td>${badge("Completed")}</td>
+          <td>
+            <button type="button" class="btn-outline" data-view-reservation="${esc(r.reservationId)}">View</button>
+            ${certificateButton(r)}
+            <button type="button" class="btn-outline" data-archive-reservation="${esc(r.reservationId)}" data-archive-value="true">Archive</button>
+          </td>
+        </tr>`).join("")
+    : `<tr><td colspan="7" class="empty-cell">No completed events yet.</td></tr>`;
+}
+
 function renderReservations() {
+  renderCompleted();
+
   const q = val("reservationSearch").toLowerCase();
   const status = val("reservationStatusFilter");
 
@@ -711,11 +863,14 @@ function renderReservations() {
 
   const list = reservations.filter(r =>
     (!q || `${r.eventTitle} ${r.venueName}`.toLowerCase().includes(q)) &&
-    (viewingArchive ? r.isArchived : (!r.isArchived && (!status || r.status === status))));
+    (viewingArchive ? r.isArchived : (!r.isArchived && (
+      !status ||
+      (status === "Completed" ? isCompleted(r) : (r.status === status && !isCompleted(r)))
+    ))));
 
   $("myReservationsBody").innerHTML = list.length
     ? list.map(r => {
-        const canCancel = ["Pending", "Approved"].includes(r.status) && r.cancellationStatus !== "Pending";
+        const canCancel = ["Pending", "Approved"].includes(r.status) && r.cancellationStatus !== "Pending" && !isCompleted(r);
         return `
         <tr>
           <td>${esc(r.eventTitle)}</td>
@@ -726,7 +881,7 @@ function renderReservations() {
             ${formatDuration(r.startTime, r.endTime) ? `<br><small>${esc(formatDuration(r.startTime, r.endTime))}</small>` : ""}
           </td>
           <td>${esc(String(r.createdAt || "").substring(0, 10))}</td>
-          <td>${badge(r.status)}${r.cancellationStatus === "Pending" ? "<br><small>Cancellation pending</small>" : ""}</td>
+          <td>${badge(isCompleted(r) ? "Completed" : r.status)}${r.cancellationStatus === "Pending" ? "<br><small>Cancellation pending</small>" : ""}${queueLabel(r)}</td>
           <td>
             <button type="button" class="btn-outline" data-view-reservation="${esc(r.reservationId)}">View</button>
             ${certificateButton(r)}
@@ -782,6 +937,8 @@ function viewCertificate(id) {
   const name = r.requesterName || (session && session.user && session.user.fullName) || "";
   const todayStr = formatDate(new Date().toISOString().substring(0, 10));
 
+  currentCertificateId = r.reservationId;
+
   $("certificateContent").innerHTML = `
     <div class="certificate approval-letter">
       <div class="letter-head">
@@ -834,6 +991,19 @@ function viewCertificate(id) {
   closeModal("reservationDetailsModal");
   openModal("certificateModal");
   refreshIcons();
+}
+
+let currentCertificateId = "";
+
+async function emailCertificate() {
+  if (!currentCertificateId) return;
+  const button = $("emailCertificateBtn");
+  button.disabled = true;
+  try {
+    const result = await api("userEmailApprovalLetter", { reservationId: currentCertificateId });
+    showToast(result.message || "The approval letter was sent to your email.", "success");
+  } catch (err) { /* toast shown */ }
+  button.disabled = false;
 }
 
 function printCertificate() {
@@ -905,7 +1075,185 @@ async function loadCalendar() {
   renderCalendar();
 }
 
+/* ---------- live chat with the administrator ---------- */
+
+let chatSignature = "";
+let chatTimer = null;
+let messageBadgeTimer = null;
+let lastUnread = 0;
+
+function chatTime(createdAt) {
+  const s = String(createdAt || "");
+  return formatTime(s.substring(11, 16));
+}
+
+function renderChat(list) {
+  const box = $("chatMessages");
+  if (!box) return;
+
+  const last = list[list.length - 1];
+  const lastOwn = [...list].reverse().find(m => m.senderType === "User");
+  const signature = list.length + ":" + (last ? last.messageId : "") + ":" + (lastOwn ? lastOwn.seen : "");
+
+  if (signature === chatSignature) return;
+  chatSignature = signature;
+
+  const nearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
+
+  if (!list.length) {
+    box.innerHTML = `<p class="chat-empty">No messages yet. Write your question below and the administrator will reply here.</p>`;
+    return;
+  }
+
+  let html = "";
+  let day = "";
+
+  list.forEach(m => {
+    const d = String(m.createdAt).substring(0, 10);
+    if (d !== day) {
+      day = d;
+      html += `<div class="chat-day">${esc(formatDate(d))}</div>`;
+    }
+    const mine = m.senderType === "User";
+    html += `
+      <div class="chat-row ${mine ? "mine" : "theirs"}">
+        <div class="chat-bubble">
+          ${mine ? "" : `<span class="chat-name">${esc(m.senderName || "Administrator")}</span>`}
+          <span class="chat-text">${esc(m.message)}</span>
+          <span class="chat-meta">${esc(chatTime(m.createdAt))}${mine && m === lastOwn && m.seen ? " &middot; Seen" : ""}</span>
+        </div>
+      </div>`;
+  });
+
+  box.innerHTML = html;
+
+  if (nearBottom || list.length) box.scrollTop = box.scrollHeight;
+}
+
+async function loadChat() {
+  try {
+    const result = await api("userGetMessages", {}, { silent: true });
+    renderChat(result.messages || []);
+    if (result.unread > 0 && !$("page-contact").classList.contains("hidden")) {
+      await api("userMarkMessagesRead", {}, { silent: true });
+      setMessageBadge(0);
+    }
+  } catch (err) { /* keep the last messages on screen */ }
+}
+
+function startChat() {
+  chatSignature = "";
+  loadChat();
+  clearInterval(chatTimer);
+  chatTimer = setInterval(() => { if (!document.hidden) loadChat(); }, 6000);
+}
+
+function stopChat() {
+  clearInterval(chatTimer);
+  chatTimer = null;
+}
+
+function setMessageBadge(count) {
+  const badge = $("messageBadge");
+  if (!badge) return;
+  badge.textContent = count;
+  badge.classList.toggle("hidden", !count);
+  lastUnread = count;
+}
+
+async function pollMessageBadge() {
+  if (!session || document.hidden) return;
+  // The open chat marks messages as read itself.
+  if (!$("page-contact").classList.contains("hidden")) return;
+  try {
+    const result = await api("userMessageSummary", {}, { silent: true });
+    if (result.unread > lastUnread) showToast("You have a new reply from the administrator.", "success");
+    setMessageBadge(result.unread);
+  } catch (err) { /* ignore */ }
+}
+
+function startMessagePolling() {
+  clearInterval(messageBadgeTimer);
+  pollMessageBadge();
+  messageBadgeTimer = setInterval(pollMessageBadge, 20000);
+}
+
+function stopMessagePolling() {
+  clearInterval(messageBadgeTimer);
+  messageBadgeTimer = null;
+  stopChat();
+  setMessageBadge(0);
+}
+
+async function sendChatMessage(e) {
+  e.preventDefault();
+  const input = $("chatInput");
+  const text = input.value.trim();
+  if (!text) return;
+
+  const button = $("chatSendBtn");
+  button.disabled = true;
+
+  try {
+    await api("userSendMessage", { message: text });
+    input.value = "";
+    input.style.height = "";
+    await loadChat();
+  } catch (err) { /* toast shown */ }
+
+  button.disabled = false;
+  input.focus();
+}
+
+/* ---------- ongoing schedule ---------- */
+
+function nowHHMM() {
+  const n = new Date();
+  return String(n.getHours()).padStart(2, "0") + ":" + String(n.getMinutes()).padStart(2, "0");
+}
+
+// Approved event that is happening right now.
+function isOngoing(r) {
+  const t = nowHHMM();
+  return String(r.status).toLowerCase() === "approved" &&
+    String(r.eventDate).substring(0, 10) === localDateString() &&
+    String(r.startTime) <= t && t < String(r.endTime);
+}
+
+function renderTodayPanel() {
+  const panel = $("todayPanel");
+  if (!panel) return;
+
+  const t = nowHHMM();
+  const today = localDateString();
+
+  const items = calendarEvents
+    .filter(r => String(r.status).toLowerCase() === "approved" && String(r.eventDate).substring(0, 10) === today)
+    .sort((a, b) => String(a.startTime).localeCompare(String(b.startTime)));
+
+  const phase = r => isOngoing(r) ? "ongoing" : (String(r.endTime) <= t ? "done" : "upcoming");
+  const labels = { ongoing: "Ongoing now", upcoming: "Upcoming", done: "Finished" };
+  const ongoingCount = items.filter(isOngoing).length;
+
+  panel.innerHTML = `
+    <div class="today-head">
+      <h3><i data-lucide="radio"></i> Today's Schedule</h3>
+      <span class="today-sub">${esc(formatDate(today))} &middot; ${ongoingCount ? ongoingCount + " ongoing now" : "nothing ongoing right now"}</span>
+    </div>
+    ${items.length ? `<div class="today-list">${items.map(r => `
+      <div class="today-item ${phase(r)}" data-calendar-event="${esc(r.reservationId)}" role="button" tabindex="0">
+        <span class="today-time">${esc(formatTime(r.startTime))} - ${esc(formatTime(r.endTime))}</span>
+        <span class="today-info"><strong>${esc(r.eventTitle)}</strong><small>${esc(r.venueName)}${r.isMine ? " &middot; your reservation" : ""}</small></span>
+        <span class="today-badge ${phase(r)}">${labels[phase(r)]}</span>
+      </div>`).join("")}</div>`
+    : `<p class="today-empty">No approved events are scheduled for today.</p>`}`;
+
+  refreshIcons();
+}
+
 function renderCalendar() {
+  renderTodayPanel();
+
   const year = calendarDate.getFullYear();
   const month = calendarDate.getMonth();
   $("calendarMonthYear").textContent =
@@ -928,9 +1276,9 @@ function renderCalendar() {
 
     html += `<div class="calendar-day${dateStr === todayStr ? " today" : ""}">
       <span class="calendar-date">${d}</span>
-      ${events.map(r => `<div class="calendar-event ${esc(String(r.status).toLowerCase())}${r.isMine ? " mine" : ""}"
+      ${events.map(r => `<div class="calendar-event ${isCompleted(r) ? "completed" : esc(String(r.status).toLowerCase())}${r.isMine ? " mine" : ""}${isOngoing(r) ? " ongoing" : ""}"
           data-calendar-event="${esc(r.reservationId)}" role="button" tabindex="0"
-          title="${esc(r.eventTitle)} | ${esc(r.venueName)} | ${esc(formatTimeRange(r.startTime, r.endTime))} | ${esc(statusLabel(r.status))}">
+          title="${esc(r.eventTitle)} | ${esc(r.venueName)} | ${esc(formatTimeRange(r.startTime, r.endTime))} | ${esc(isCompleted(r) ? "Completed" : statusLabel(r.status))}">
           <span class="ev-time">${esc(formatTime(r.startTime))} - ${esc(formatTime(r.endTime))}</span>
           <span class="ev-title">${esc(r.eventTitle)}</span>
           <span class="ev-venue">${esc(r.venueName)}</span>
@@ -982,26 +1330,102 @@ function setNotificationView(view) {
   renderNotifications();
 }
 
+/* ---------- notification look (type icon, time, day groups) ---------- */
+
+function notifKind(title) {
+  const t = String(title || "").toLowerCase();
+  if (/disapprov|reject/.test(t)) return { cls: "bad", icon: "x-circle" };
+  if (/approved|verified|reopened/.test(t)) return { cls: "good", icon: "check-circle" };
+  if (/cancel/.test(t)) return { cls: "muted", icon: "ban" };
+  if (/request|awaiting|waiting|queue|new /.test(t)) return { cls: "warn", icon: "clock" };
+  if (/message|reply/.test(t)) return { cls: "info", icon: "message-circle" };
+  if (/account|status|portal/.test(t)) return { cls: "info", icon: "shield-check" };
+  return { cls: "info", icon: "bell" };
+}
+
+// { label: "5 min ago" | "2:30 PM" | "Dec 10, 2:30 PM", day: "yyyy-mm-dd" }
+function notifWhen(createdAt) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/.exec(String(createdAt || ""));
+  if (!m) return { label: String(createdAt || ""), day: "" };
+
+  const d = new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]);
+  const minutes = Math.floor((Date.now() - d.getTime()) / 60000);
+  const time = d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+  const day = m[1] + "-" + m[2] + "-" + m[3];
+  const sameDay = d.toDateString() === new Date().toDateString();
+
+  let label;
+  if (minutes < 1) label = "Just now";
+  else if (minutes < 60) label = minutes + " min ago";
+  else if (sameDay) label = time;
+  else label = d.toLocaleDateString("en-US", { month: "short", day: "numeric" }) + ", " + time;
+
+  return { label, day };
+}
+
+function notifDayLabel(day) {
+  if (!day) return "Earlier";
+  const now = new Date();
+  const pad = n => String(n).padStart(2, "0");
+  const key = dt => dt.getFullYear() + "-" + pad(dt.getMonth() + 1) + "-" + pad(dt.getDate());
+  const yesterday = new Date(now.getTime() - 86400000);
+  if (day === key(now)) return "Today";
+  if (day === key(yesterday)) return "Yesterday";
+  return formatDate(day);
+}
+
 function renderNotifications() {
   const archived = notificationView === "archived";
-  const list = notifications.filter(n => !!n.isArchived === archived);
+  const unreadOnly = (window.notifFilter || "all") === "unread";
 
-  $("notificationList").innerHTML = list.length
-    ? list.map(n => `
-      <div class="notification-item${n.isRead ? "" : " unread"}" data-notification="${esc(n.notificationId)}">
-        <div>
-          <strong>${esc(n.title)}</strong>
-          <p>${esc(n.message)}</p>
-          <small>${esc(n.createdAt)}</small>
-          <div class="notification-actions">
-            ${archived
-              ? `<button type="button" class="btn-outline" data-notif-restore="${esc(n.notificationId)}">Restore</button>`
-              : `<button type="button" class="btn-outline" data-notif-archive="${esc(n.notificationId)}">Archive</button>`}
-            <button type="button" class="btn-outline notif-delete" data-notif-delete="${esc(n.notificationId)}">Delete</button>
+  const all = notifications.filter(n => !!n.isArchived === archived);
+  const list = unreadOnly ? all.filter(n => !n.isRead) : all;
+  const unreadCount = all.filter(n => !n.isRead).length;
+
+  if (!list.length) {
+    $("notificationList").innerHTML = `
+      <div class="empty-state notif-empty">
+        <span class="notif-empty-icon"><i data-lucide="${archived ? "archive" : "bell-off"}"></i></span>
+        <strong>${archived ? "No archived notifications" : unreadOnly ? "You are all caught up" : "No notifications yet"}</strong>
+        <p>${archived ? "Notifications you archive are kept here." : unreadOnly ? "There is nothing unread right now." : "Updates about your reservations will show up here."}</p>
+      </div>`;
+    refreshIcons();
+    return;
+  }
+
+  let html = `<div class="notif-summary">${unreadCount ? `<strong>${unreadCount} unread</strong> &middot; ` : ""}${all.length} ${archived ? "archived" : "total"}</div>`;
+  let day = null;
+
+  list.forEach(n => {
+    const kind = notifKind(n.title);
+    const when = notifWhen(n.createdAt);
+
+    if (when.day !== day) {
+      day = when.day;
+      html += `<div class="notif-day">${esc(notifDayLabel(day))}</div>`;
+    }
+
+    html += `
+      <div class="notif-card kind-${kind.cls}${n.isRead ? "" : " unread"}" data-notification="${esc(n.notificationId)}">
+        <span class="notif-icon"><i data-lucide="${kind.icon}"></i></span>
+        <div class="notif-body">
+          <div class="notif-top">
+            <strong>${esc(n.title)}</strong>
+            ${n.isRead ? "" : `<span class="notif-dot" title="Unread"></span>`}
+            <span class="notif-time">${esc(when.label)}</span>
           </div>
+          <p>${esc(n.message)}</p>
         </div>
-      </div>`).join("")
-    : `<div class="empty-state"><i data-lucide="bell"></i><p>${archived ? "No archived notifications." : "No notifications available."}</p></div>`;
+        <div class="notif-actions">
+          ${archived
+            ? `<button type="button" class="notif-btn" data-notif-restore="${esc(n.notificationId)}" title="Restore" aria-label="Restore"><i data-lucide="rotate-ccw"></i></button>`
+            : `<button type="button" class="notif-btn" data-notif-archive="${esc(n.notificationId)}" title="Archive" aria-label="Archive"><i data-lucide="archive"></i></button>`}
+          <button type="button" class="notif-btn danger" data-notif-delete="${esc(n.notificationId)}" title="Delete" aria-label="Delete"><i data-lucide="trash-2"></i></button>
+        </div>
+      </div>`;
+  });
+
+  $("notificationList").innerHTML = html;
   refreshIcons();
 }
 
@@ -1154,6 +1578,34 @@ function init() {
   $("venueSearch").addEventListener("input", renderVenues);
   $("venueTypeFilter").addEventListener("change", renderVenues);
   $("reservationSearch").addEventListener("input", renderReservations);
+  $("completedSearch").addEventListener("input", renderCompleted);
+
+  // Live chat
+  $("chatForm").addEventListener("submit", sendChatMessage);
+  $("chatInput").addEventListener("keydown", e => {
+    if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); $("chatForm").requestSubmit(); }
+  });
+  $("chatInput").addEventListener("input", e => {
+    e.target.style.height = "auto";
+    e.target.style.height = Math.min(e.target.scrollHeight, 120) + "px";
+  });
+  $("chatTopics").addEventListener("click", e => {
+    const topic = e.target.closest("[data-chat-topic]");
+    if (!topic) return;
+    $("chatInput").value = topic.dataset.chatTopic;
+    $("chatInput").focus();
+  });
+  $("chatFocusBtn").addEventListener("click", () => $("chatInput").focus());
+
+  // Notice quickly when the admin closes (or reopens) the portal, without a refresh.
+  setInterval(() => { if (!document.hidden) checkPortalStatus(); }, 30000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) checkPortalStatus(); });
+
+  // Keep "ongoing" up to date while the calendar is open.
+  setInterval(() => {
+    const page = $("page-calendar");
+    if (page && !page.classList.contains("hidden")) renderCalendar();
+  }, 60000);
   $("reservationStatusFilter").addEventListener("change", renderReservations);
 
   // Calendar + notifications + cancel
@@ -1195,6 +1647,8 @@ function init() {
     if (calEvent) { viewCalendarEvent(calEvent.dataset.calendarEvent); return; }
     const cert = e.target.closest("[data-certificate]");
     if (cert) return viewCertificate(cert.dataset.certificate);
+
+    if (e.target.closest("#emailCertificateBtn")) return emailCertificate();
 
     const printBtn = e.target.closest("#printCertificateBtn");
     if (printBtn) return printCertificate();
@@ -1406,3 +1860,95 @@ document.addEventListener("DOMContentLoaded", init);
     });
   };
 })();
+
+/* =========================================================
+   KEEP FILTERS AFTER A REFRESH
+   Search boxes, dropdown filters and date ranges are remembered in
+   this browser, so a page refresh does not reset them.
+========================================================= */
+
+(function () {
+
+    const KEY = "univenue_user_filters";
+
+    const IDS = [
+    "venueSearch",
+    "venueTypeFilter",
+    "reservationSearch",
+    "reservationStatusFilter",
+    "completedSearch"
+    ];
+
+    function read() {
+        try { return JSON.parse(localStorage.getItem(KEY)) || {}; }
+        catch (error) { return {}; }
+    }
+
+    function write(id, value) {
+        try {
+            const saved = read();
+            saved[id] = value;
+            localStorage.setItem(KEY, JSON.stringify(saved));
+        } catch (error) { /* storage blocked: filters just will not be remembered */ }
+    }
+
+    function setup() {
+
+        IDS.forEach(id => {
+
+            const el = document.getElementById(id);
+
+            if (!el) return;
+
+            const saved = read()[id];
+
+            if (saved !== undefined && saved !== "") el.value = saved;
+
+            const save = () => write(id, el.value);
+
+            el.addEventListener("input", save);
+            el.addEventListener("change", save);
+
+            // Dropdowns filled later from data (for example the venue list):
+            // pick the saved option as soon as it exists.
+            if (el.tagName === "SELECT") {
+
+                new MutationObserver(() => {
+
+                    const wanted = read()[id];
+
+                    if (wanted && el.value === "" &&
+                        Array.prototype.some.call(el.options, o => o.value === wanted)) {
+                        el.value = wanted;
+                        el.dispatchEvent(new Event("change"));
+                    }
+
+                }).observe(el, { childList: true });
+
+            }
+
+        });
+
+    }
+
+    window.clearSavedFilters = function () {
+        try { localStorage.removeItem(KEY); } catch (error) { /* ignore */ }
+    };
+
+    if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", setup);
+    } else {
+        setup();
+    }
+
+})();
+
+
+// All / Unread switch on the notifications page.
+document.addEventListener("click", e => {
+  const button = e.target.closest("[data-notif-filter]");
+  if (!button) return;
+  window.notifFilter = button.dataset.notifFilter;
+  document.querySelectorAll("[data-notif-filter]").forEach(b => b.classList.toggle("active", b === button));
+  renderNotifications();
+});
