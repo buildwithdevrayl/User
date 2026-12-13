@@ -6,8 +6,8 @@
 const API_URL = "https://script.google.com/macros/s/AKfycbw317MK_8N46nCIe7xcK6W23aw6_BXQMJmxp2w6A_iQDnegJQbv59T3V6prr2KbxjrRXA/exec";
 // ---- Administrator contact details (edit these) ----
 const ADMIN_CONTACT = {
-  email: "eivannimer29@gmail.com",
-  phone: "+63 916 204 0487",
+  email: "admin@university.edu",
+  phone: "+63 900 000 0000",
   office: "Office of Student Affairs, Administration Building",
   hours: "Monday to Friday, 8:00 AM - 5:00 PM"
 };
@@ -195,6 +195,12 @@ function clearSession() {
 
 /* ---------- portal closed by the admin ---------- */
 
+function portalTimes(state) {
+  const opens = state.openAt
+    ? `Opens again ${formatDate(state.openAt.slice(0, 10))}, ${formatTime(state.openAt.slice(11, 16))}` : "";
+  return [state.closedAt ? "Closed since " + state.closedAt : "", opens].filter(Boolean).join(" · ");
+}
+
 function applyPortalStatus(state) {
   const closed = !!(state && state.closed);
 
@@ -202,7 +208,7 @@ function applyPortalStatus(state) {
 
   if (closed) {
     $("portalClosedReason").textContent = state.reason || "The administrator has temporarily closed the portal.";
-    $("portalClosedSince").textContent = state.closedAt ? "Closed since " + state.closedAt : "";
+    $("portalClosedSince").textContent = portalTimes(state);
   }
 
   // No logging in or registering while closed.
@@ -235,7 +241,7 @@ async function checkPortalStatus() {
     clearSession();
     showAuth("login");
     $("portalClosedModalReason").textContent = state.reason || "The administrator has temporarily closed the portal.";
-    $("portalClosedModalSince").textContent = state.closedAt ? "Closed since " + state.closedAt : "";
+    $("portalClosedModalSince").textContent = portalTimes(state);
     openModal("portalClosedModal");
   }
 }

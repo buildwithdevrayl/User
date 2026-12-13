@@ -3662,3 +3662,31 @@ a.contact-row:hover strong { color: var(--primary); }
 
 :root:not([data-theme="dark"]) .topbar-user strong { color: var(--text); }
 :root:not([data-theme="dark"]) .topbar-user span { color: #56655d; }
+
+/* Phones: show the initials card in the top bar, like the admin portal. */
+@media (max-width: 768px) {
+  .topbar-user { display: flex; padding: 4px; flex-shrink: 0; }
+  .topbar-user > div:not(.user-avatar) { display: none; }
+}
+
+/* ---------- "Ongoing now" is purple, so it differs from green Reserved ---------- */
+.calendar-grid .calendar-event.ongoing {
+  --ev-bg: #7c3aed;
+  --ev-fg: #ffffff;
+  --ev-bar: #c4b5fd;
+  box-shadow: 0 0 0 2px #a78bfa, 0 0 12px #8b5cf6;
+}
+.ongoing-dot, .legend-ongoing {
+  background: #8b5cf6 !important;
+  box-shadow: 0 0 0 2px rgba(139, 92, 246, 0.35) !important;
+}
+.today-item.ongoing,
+[data-theme="dark"] .today-item.ongoing {
+  border-color: #8b5cf6;
+  background: rgba(139, 92, 246, 0.14);
+}
+.today-badge.ongoing,
+[data-theme="dark"] .today-badge.ongoing {
+  background: #7c3aed;
+  color: #ffffff;
+}
